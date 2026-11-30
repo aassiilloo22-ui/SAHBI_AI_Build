@@ -255,14 +255,44 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            ttsReady = true
-            val voices = textToSpeech?.voices.orEmpty()
-            val preferred = voices.firstOrNull { it.locale.language == "ar" && it.name.contains("female", ignoreCase = true) }
-                ?: voices.firstOrNull { it.locale.toLanguageTag().equals("ar-TN", true) }
-                ?: voices.firstOrNull { it.locale.language == "ar" }
-            if (preferred != null) textToSpeech?.voice = preferred else textToSpeech?.language = Locale("ar")
+        if (status != TextToSpeech.SUCCESS) {
+            ttsReady = false
+            statusText = "خدمة الصوت ما خدمتش. تثبّت من إعدادات تحويل النص إلى كلام."
+            return
         }
+
+        val voices = textToSpeech?.voices.orEmpty()
+        val arabicVoices = voices.filter { it.locale.language.equals("ar", true) }
+        val tunisianFemale = arabicVoices.firstOrNull {
+            it.locale.toLanguageTag().equals("ar-TN", true) &&
+                listOf("female", "woman", "fem").any { marker -> it.name.contains(marker, ignoreCase = true) }
+        }
+        val arabicFemale = arabicVoices.firstOrNull {
+            listOf("female", "woman", "fem").any { marker -> it.name.contains(marker, ignoreCase = true) }
+        }
+        val tunisianVoice = arabicVoices.firstOrNull {
+            it.locale.toLanguageTag().equals("ar-TN", true)
+        }
+        val selectedVoice = tunisianFemale ?: arabicFemale ?: tunisianVoice ?: arabicVoices.firstOrNull()
+
+        if (selectedVoice != null) {
+            textToSpeech?.voice = selectedVoice
+            textToSpeech?.setLanguage(selectedVoice.locale)
+            statusText = if (selectedVoice.locale.toLanguageTag().equals("ar-TN", true)) {
+                "الصوت التونسي متوفر"
+            } else if (listOf("female", "woman", "fem").any { selectedVoice.name.contains(it, ignoreCase = true) }) {
+                "اخترت صوت عربي نسائي. اللهجة التونسية تتوقف على الصوت المتوفر."
+            } else {
+                "اخترت صوت عربي متوفر في الهاتف. تنجم تبدلو من إعدادات الصوت."
+            }
+        } else {
+            textToSpeech?.language = Locale("ar")
+            statusText = "ما لقيتش صوت عربي مثبت. ثبّت صوت عربي من إعدادات الهاتف."
+        }
+
+        textToSpeech?.setSpeechRate(0.94f)
+        textToSpeech?.setPitch(1.04f)
+        ttsReady = true
     }
 
     override fun onDestroy() {
