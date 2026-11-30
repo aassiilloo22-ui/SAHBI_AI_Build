@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,9 +52,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var answerText by mutableStateOf("أنا Assiliano، صاحبتك الذكية. نبدأو بالأوامر الأساسية من غير إنترنت.")
     private var listening by mutableStateOf(false)
     private var statusText by mutableStateOf("جاهزة")
+    private var draftText by mutableStateOf("")
+    private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        heardText = memory.getString("last_user_message", "اضغط على الميكرو و احكي معايا.") ?: "اضغط على الميكرو و احكي معايا."
+        answerText = memory.getString("last_assistant_reply", "أنا Assiliano، صاحبتك الذكية. نبدأو بالأوامر الأساسية من غير إنترنت.") ?: "أنا Assiliano، صاحبتك الذكية."
         textToSpeech = TextToSpeech(this, this)
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
@@ -69,6 +74,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     heardText = spoken
                     answerText = offlineReply(spoken)
+                    memory.edit().putString("last_user_message", heardText).putString("last_assistant_reply", answerText).apply()
                     statusText = "جاهزة"
                     speak(answerText)
                 }
@@ -108,7 +114,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Text(answerText)
                             }
                         }
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(18.dp))
+                        OutlinedTextField(
+                            value = draftText,
+                            onValueChange = { draftText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("اكتبلي شنوة تحب تقول...") },
+                            maxLines = 3
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = { sendTextMessage() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = draftText.isNotBlank()
+                        ) { Text("ابعث رسالة") }
+                        Spacer(Modifier.height(14.dp))
                         Button(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -124,6 +144,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             OutlinedButton(onClick = {
                                 heardText = "اضغط على الميكرو و احكي معايا."
                                 answerText = "أنا Assiliano، صاحبتك الذكية."
+                                draftText = ""
+                                memory.edit().remove("last_user_message").remove("last_assistant_reply").apply()
                                 statusText = "جاهزة"
                             }) { Text("مسح") }
                         }
@@ -134,6 +156,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun sendTextMessage() {
+        val message = draftText.trim()
+        if (message.isEmpty()) return
+        heardText = message
+        answerText = offlineReply(message)
+        draftText = ""
+        memory.edit()
+            .putString("last_user_message", heardText)
+            .putString("last_assistant_reply", answerText)
+            .apply()
+        statusText = "جاهزة"
+        speak(answerText)
     }
 
     private fun startListening() {
