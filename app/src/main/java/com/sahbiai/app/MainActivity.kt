@@ -56,9 +56,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
 
     private var heardText by mutableStateOf("اضغط على الميكرو و احكي معايا.")
-    private var answerText by mutableStateOf("أنا Assiliano، صاحبتك الذكية. نبدأو بالأوامر الأساسية من غير إنترنت.")
+    private var answerText by mutableStateOf("أنا Assiliano، صاحبك الذكي. نبدأو بالأوامر الأساسية من غير إنترنت.")
     private var listening by mutableStateOf(false)
-    private var statusText by mutableStateOf("جاهزة")
+    private var statusText by mutableStateOf("موجود")
     private var draftText by mutableStateOf("")
     private val chatHistory = mutableStateListOf<ChatMessage>()
     private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         heardText = memory.getString("last_user_message", "اضغط على الميكرو و احكي معايا.") ?: "اضغط على الميكرو و احكي معايا."
-        answerText = memory.getString("last_assistant_reply", "أنا Assiliano، صاحبتك الذكية. نبدأو بالأوامر الأساسية من غير إنترنت.") ?: "أنا Assiliano، صاحبتك الذكية."
+        answerText = memory.getString("last_assistant_reply", "أنا Assiliano، صاحبك الذكي. نبدأو بالأوامر الأساسية من غير إنترنت.") ?: "أنا Assiliano، صاحبك الذكي."
         loadChatHistory()
         textToSpeech = TextToSpeech(this, this)
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     heardText = spoken
                     answerText = offlineReply(spoken)
                     saveExchange(heardText, answerText)
-                    statusText = "جاهزة"
+                    statusText = "موجود"
                     speak(answerText)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text("Sahbi AI", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(8.dp))
                         Text("Assiliano", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                        Text("صاحبتك الذكية باللهجة التونسية")
+                        Text("صاحبك الذكي باللهجة التونسية")
                         Spacer(Modifier.height(20.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -161,11 +161,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             OutlinedButton(onClick = { speak(answerText) }) { Text("🔊 عاود الجواب") }
                             OutlinedButton(onClick = {
                                 heardText = "اضغط على الميكرو و احكي معايا."
-                                answerText = "أنا Assiliano، صاحبتك الذكية."
+                                answerText = "أنا Assiliano، صاحبك الذكي."
                                 draftText = ""
                                 chatHistory.clear()
                                 memory.edit().remove("last_user_message").remove("last_assistant_reply").remove("chat_history").apply()
-                                statusText = "جاهزة"
+                                statusText = "موجود"
                             }) { Text("مسح") }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         answerText = offlineReply(message)
         draftText = ""
         saveExchange(heardText, answerText)
-        statusText = "جاهزة"
+        statusText = "موجود"
         speak(answerText)
     }
 
@@ -238,14 +238,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val text = raw.lowercase(Locale("ar"))
         return when {
             text.contains("سلام") || text.contains("عسلامة") || text.contains("مرحبا") -> "عسلامة بيك! شنوة حوالك؟"
-            text.contains("اسمك") || text.contains("شكون") -> "أنا Assiliano، صاحبتك الذكية."
+            text.contains("اسمك") || text.contains("شكون") -> "أنا Assiliano، صاحبك الذكي."
             text.contains("وقت") || text.contains("ساعة") -> "الوقت توّا ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())}."
             text.contains("تاريخ") || text.contains("نهار") -> "اليوم ${SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar", "TN")).format(Date())}."
             text.contains("افتح الإعدادات") || text.contains("افتح الاعدادات") -> {
                 try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
                 "باش نفتحلك إعدادات الهاتف."
             }
-            text.contains("شكرا") || text.contains("يعطيك الصحة") -> "بالصحة! ديما موجودة معاك."
+            text.contains("شكرا") || text.contains("يعطيك الصحة") -> "بالصحة! ديما موجود معاك."
             else -> "سمعتك: «$raw». نجم نجاوبك على التحية والوقت والتاريخ وبعض الأوامر من غير إنترنت. للسؤال هذا نحتاج نفعّل الذكاء الاصطناعي عبر الإنترنت."
         }
     }
@@ -263,25 +263,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         val voices = textToSpeech?.voices.orEmpty()
         val arabicVoices = voices.filter { it.locale.language.equals("ar", true) }
-        val tunisianFemale = arabicVoices.firstOrNull {
+        val maleMarkers = listOf("male", "man", "masc", "masculine")
+        val tunisianMale = arabicVoices.firstOrNull {
             it.locale.toLanguageTag().equals("ar-TN", true) &&
-                listOf("female", "woman", "fem").any { marker -> it.name.contains(marker, ignoreCase = true) }
+                maleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
         }
-        val arabicFemale = arabicVoices.firstOrNull {
-            listOf("female", "woman", "fem").any { marker -> it.name.contains(marker, ignoreCase = true) }
+        val arabicMale = arabicVoices.firstOrNull {
+            maleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
         }
         val tunisianVoice = arabicVoices.firstOrNull {
             it.locale.toLanguageTag().equals("ar-TN", true)
         }
-        val selectedVoice = tunisianFemale ?: arabicFemale ?: tunisianVoice ?: arabicVoices.firstOrNull()
+        val selectedVoice = tunisianMale ?: arabicMale ?: tunisianVoice ?: arabicVoices.firstOrNull()
 
         if (selectedVoice != null) {
             textToSpeech?.voice = selectedVoice
             textToSpeech?.setLanguage(selectedVoice.locale)
             statusText = if (selectedVoice.locale.toLanguageTag().equals("ar-TN", true)) {
                 "الصوت التونسي متوفر"
-            } else if (listOf("female", "woman", "fem").any { selectedVoice.name.contains(it, ignoreCase = true) }) {
-                "اخترت صوت عربي نسائي. اللهجة التونسية تتوقف على الصوت المتوفر."
+            } else if (maleMarkers.any { selectedVoice.name.contains(it, ignoreCase = true) }) {
+                "اخترت صوت عربي رجالي. اللهجة التونسية تتوقف على الصوت المتوفر."
             } else {
                 "اخترت صوت عربي متوفر في الهاتف. تنجم تبدلو من إعدادات الصوت."
             }
@@ -291,7 +292,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         textToSpeech?.setSpeechRate(0.94f)
-        textToSpeech?.setPitch(1.04f)
+        textToSpeech?.setPitch(0.96f)
         ttsReady = true
     }
 
