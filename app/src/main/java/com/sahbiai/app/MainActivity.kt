@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -30,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +45,10 @@ import com.sahbiai.app.ui.theme.SahbiAITheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class ChatMessage(val user: String, val assistant: String)
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
@@ -53,12 +60,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var listening by mutableStateOf(false)
     private var statusText by mutableStateOf("جاهزة")
     private var draftText by mutableStateOf("")
+    private val chatHistory = mutableStateListOf<ChatMessage>()
     private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         heardText = memory.getString("last_user_message", "اضغط على الميكرو و احكي معايا.") ?: "اضغط على الميكرو و احكي معايا."
         answerText = memory.getString("last_assistant_reply", "أنا Assiliano، صاحبتك الذكية. نبدأو بالأوامر الأساسية من غير إنترنت.") ?: "أنا Assiliano، صاحبتك الذكية."
+        loadChatHistory()
         textToSpeech = TextToSpeech(this, this)
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
@@ -74,7 +83,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     heardText = spoken
                     answerText = offlineReply(spoken)
-                    memory.edit().putString("last_user_message", heardText).putString("last_assistant_reply", answerText).apply()
+                    saveExchange(heardText, answerText)
                     statusText = "جاهزة"
                     speak(answerText)
                 }
@@ -107,11 +116,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Column(Modifier.padding(18.dp)) {
                                 Text(statusText, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(10.dp))
-                                Text("إنت قلت:")
-                                Text(heardText, fontWeight = FontWeight.Medium)
-                                Spacer(Modifier.height(14.dp))
-                                Text("Assiliano تجاوبك:")
-                                Text(answerText)
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    items(chatHistory) { entry ->
+                                        Column {
+                                            Text("إنت قلت:", fontWeight = FontWeight.Bold)
+                                            Text(entry.user, fontWeight = FontWeight.Medium)
+                                            Spacer(Modifier.height(6.dp))
+                                            Text("Assiliano تجاوبك:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(entry.assistant)
+                                        }
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -145,7 +163,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 heardText = "اضغط على الميكرو و احكي معايا."
                                 answerText = "أنا Assiliano، صاحبتك الذكية."
                                 draftText = ""
-                                memory.edit().remove("last_user_message").remove("last_assistant_reply").apply()
+                                chatHistory.clear()
+                                memory.edit().remove("last_user_message").remove("last_assistant_reply").remove("chat_history").apply()
                                 statusText = "جاهزة"
                             }) { Text("مسح") }
                         }
@@ -158,16 +177,46 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun loadChatHistory() {
+        chatHistory.clear()
+        val saved = memory.getString("chat_history", null)
+        if (!saved.isNullOrBlank()) {
+            try {
+                val array = JSONArray(saved)
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    chatHistory.add(ChatMessage(item.optString("user"), item.optString("assistant")))
+                }
+            } catch (_: Exception) {
+                chatHistory.clear()
+            }
+        }
+        if (chatHistory.isEmpty() && heardText != "اضغط على الميكرو و احكي معايا.") {
+            chatHistory.add(ChatMessage(heardText, answerText))
+        }
+    }
+
+    private fun saveExchange(user: String, assistant: String) {
+        chatHistory.add(ChatMessage(user, assistant))
+        while (chatHistory.size > 50) chatHistory.removeAt(0)
+        val array = JSONArray()
+        chatHistory.forEach { entry ->
+            array.put(JSONObject().put("user", entry.user).put("assistant", entry.assistant))
+        }
+        memory.edit()
+            .putString("last_user_message", user)
+            .putString("last_assistant_reply", assistant)
+            .putString("chat_history", array.toString())
+            .apply()
+    }
+
     private fun sendTextMessage() {
         val message = draftText.trim()
         if (message.isEmpty()) return
         heardText = message
         answerText = offlineReply(message)
         draftText = ""
-        memory.edit()
-            .putString("last_user_message", heardText)
-            .putString("last_assistant_reply", answerText)
-            .apply()
+        saveExchange(heardText, answerText)
         statusText = "جاهزة"
         speak(answerText)
     }
