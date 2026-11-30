@@ -13,7 +13,7 @@
         android:allowBackup="false"
         android:label="Sahbi AI"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SahbiAI">
+        >
         <activity
             android:name=".MainActivity"
             android:exported="true">
