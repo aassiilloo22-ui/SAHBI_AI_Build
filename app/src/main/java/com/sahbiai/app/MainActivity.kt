@@ -3,6 +3,7 @@ package com.sahbiai.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -38,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -45,8 +49,6 @@ import com.sahbiai.app.ui.theme.SahbiAITheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import org.json.JSONArray
-import org.json.JSONObject
 
 private data class ChatMessage(val user: String, val assistant: String)
 
@@ -55,20 +57,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
 
-    private var heardText by mutableStateOf("اضغط على الميكرو و احكي معايا.")
-    private var answerText by mutableStateOf("أنا Assiliano، صاحبك الذكي. نبدأو بالأوامر الأساسية من غير إنترنت.")
+    private var heardText by mutableStateOf("اضغط على الميكرو واحكي معايا.")
+    private var answerText by mutableStateOf("عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.")
     private var listening by mutableStateOf(false)
+    private var sending by mutableStateOf(false)
     private var statusText by mutableStateOf("موجود")
     private var draftText by mutableStateOf("")
+    private var apiKeyDraft by mutableStateOf("")
     private val chatHistory = mutableStateListOf<ChatMessage>()
     private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        heardText = memory.getString("last_user_message", "اضغط على الميكرو و احكي معايا.") ?: "اضغط على الميكرو و احكي معايا."
-        answerText = memory.getString("last_assistant_reply", "أنا Assiliano، صاحبك الذكي. نبدأو بالأوامر الأساسية من غير إنترنت.") ?: "أنا Assiliano، صاحبك الذكي."
+        heardText = memory.getString("last_user_message", "اضغط على الميكرو واحكي معايا.") ?: "اضغط على الميكرو واحكي معايا."
+        answerText = memory.getString("last_assistant_reply", "عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.") ?: "عسلامة! أنا صاحبي."
+        apiKeyDraft = memory.getString("gemini_api_key", "") ?: ""
         loadChatHistory()
         textToSpeech = TextToSpeech(this, this)
+
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
@@ -81,11 +87,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 override fun onResults(results: Bundle?) {
                     listening = false
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    heardText = spoken
-                    answerText = offlineReply(spoken)
-                    saveExchange(heardText, answerText)
-                    statusText = "موجود"
-                    speak(answerText)
+                    if (spoken.isNotBlank()) {
+                        heardText = spoken
+                        askGemini(spoken)
+                    } else statusText = "ما وصلنيش كلام واضح. عاود جرّب."
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -99,40 +104,62 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier.fillMaxSize().padding(20.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Sahbi AI", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Assiliano", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                        Text("صاحبك الذكي باللهجة التونسية")
-                        Spacer(Modifier.height(20.dp))
+                        Text("Sahbi AI", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Assiliano • صاحبي", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                        Text("مساعدك الذكي باللهجة التونسية")
+                        Spacer(Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = apiKeyDraft,
+                            onValueChange = { apiKeyDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("مفتاح Gemini المجاني") },
+                            placeholder = { Text("الصق المفتاح هنا") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { saveApiKey() }, enabled = apiKeyDraft.isNotBlank()) { Text("حفظ المفتاح") }
+                            OutlinedButton(onClick = {
+                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
+                                catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة Google." }
+                            }) { Text("مفتاح مجاني") }
+                        }
+                        Text("المفتاح يتحفظ في الهاتف وما يلزمكش تبعثهولي.", style = MaterialTheme.typography.bodySmall)
+
+                        Spacer(Modifier.height(12.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
-                            Column(Modifier.padding(18.dp)) {
+                            Column(Modifier.padding(14.dp)) {
                                 Text(statusText, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(8.dp))
                                 LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().height(260.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    modifier = Modifier.fillMaxWidth().height(230.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(chatHistory) { entry ->
                                         Column {
                                             Text("إنت قلت:", fontWeight = FontWeight.Bold)
-                                            Text(entry.user, fontWeight = FontWeight.Medium)
-                                            Spacer(Modifier.height(6.dp))
-                                            Text("Assiliano تجاوبك:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(entry.user)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text("صاحبي يجاوبك:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                             Text(entry.assistant)
                                         }
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
+
+                        Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = draftText,
                             onValueChange = { draftText = it },
@@ -144,37 +171,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Button(
                             onClick = { sendTextMessage() },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = draftText.isNotBlank()
-                        ) { Text("ابعث رسالة") }
-                        Spacer(Modifier.height(14.dp))
+                            enabled = draftText.isNotBlank() && !sending
+                        ) { Text(if (sending) "نخمّم..." else "ابعث رسالة") }
+                        Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                                     startListening()
                                 else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            modifier = Modifier.fillMaxWidth().height(54.dp),
-                            enabled = !listening
-                        ) { Text(if (listening) "نسمع فيك..." else "🎙 احكي مع Assiliano") }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            enabled = !listening && !sending
+                        ) { Text(if (listening) "نسمع فيك..." else "🎙 احكي مع صاحبي") }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { speak(answerText) }) { Text("🔊 عاود الجواب") }
                             OutlinedButton(onClick = {
-                                heardText = "اضغط على الميكرو و احكي معايا."
-                                answerText = "أنا Assiliano، صاحبك الذكي."
+                                heardText = "اضغط على الميكرو واحكي معايا."
+                                answerText = "عسلامة! أنا صاحبي."
                                 draftText = ""
                                 chatHistory.clear()
                                 memory.edit().remove("last_user_message").remove("last_assistant_reply").remove("chat_history").apply()
-                                statusText = "موجود"
-                            }) { Text("مسح") }
+                                statusText = "تمسحت المحادثة"
+                            }) { Text("مسح المحادثة") }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Text("الوضع الحالي: أوامر أساسية تعمل دون إنترنت", style = MaterialTheme.typography.bodySmall)
-                        Text("المحادثة الذكية عبر الإنترنت نضيفولها الربط الآمن في المرحلة القادمة.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
+    }
+
+    private fun saveApiKey() {
+        val key = apiKeyDraft.trim()
+        if (key.isBlank()) {
+            statusText = "اكتب مفتاح Gemini قبل الحفظ."
+            return
+        }
+        memory.edit().putString("gemini_api_key", key).apply()
+        apiKeyDraft = key
+        statusText = "تحفظ المفتاح. صاحبي حاضر!"
     }
 
     private fun loadChatHistory() {
@@ -182,26 +217,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val saved = memory.getString("chat_history", null)
         if (!saved.isNullOrBlank()) {
             try {
-                val array = JSONArray(saved)
+                val array = org.json.JSONArray(saved)
                 for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
                     chatHistory.add(ChatMessage(item.optString("user"), item.optString("assistant")))
                 }
-            } catch (_: Exception) {
-                chatHistory.clear()
-            }
+            } catch (_: Exception) { chatHistory.clear() }
         }
-        if (chatHistory.isEmpty() && heardText != "اضغط على الميكرو و احكي معايا.") {
+        if (chatHistory.isEmpty() && heardText != "اضغط على الميكرو واحكي معايا.") {
             chatHistory.add(ChatMessage(heardText, answerText))
         }
     }
 
     private fun saveExchange(user: String, assistant: String) {
         chatHistory.add(ChatMessage(user, assistant))
-        while (chatHistory.size > 50) chatHistory.removeAt(0)
-        val array = JSONArray()
+        while (chatHistory.size > 40) chatHistory.removeAt(0)
+        val array = org.json.JSONArray()
         chatHistory.forEach { entry ->
-            array.put(JSONObject().put("user", entry.user).put("assistant", entry.assistant))
+            array.put(org.json.JSONObject().put("user", entry.user).put("assistant", entry.assistant))
         }
         memory.edit()
             .putString("last_user_message", user)
@@ -212,13 +245,41 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun sendTextMessage() {
         val message = draftText.trim()
-        if (message.isEmpty()) return
-        heardText = message
-        answerText = offlineReply(message)
+        if (message.isEmpty() || sending) return
         draftText = ""
-        saveExchange(heardText, answerText)
-        statusText = "موجود"
-        speak(answerText)
+        heardText = message
+        askGemini(message)
+    }
+
+    private fun askGemini(message: String) {
+        val apiKey = memory.getString("gemini_api_key", "").orEmpty()
+        if (apiKey.isBlank()) {
+            answerText = "باش نربطك بـ Gemini، حطّ مفتاحك المجاني في الخانة اللي فوق."
+            statusText = "يلزم مفتاح Gemini مجاني"
+            return
+        }
+        if (sending) return
+        sending = true
+        statusText = "صاحبي يفكّر..."
+        val previous = chatHistory.map { it.user to it.assistant }
+        Thread {
+            try {
+                val reply = GeminiClient.generate(apiKey, previous, message)
+                runOnUiThread {
+                    answerText = reply
+                    saveExchange(message, reply)
+                    sending = false
+                    statusText = "موجود معاك"
+                    speak(reply)
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    answerText = error.message ?: "صار مشكل في الاتصال. عاود جرّب."
+                    sending = false
+                    statusText = "ما نجّمش نتصل بـ Gemini"
+                }
+            }
+        }.start()
     }
 
     private fun startListening() {
@@ -227,27 +288,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-TN")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-TN")
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
         try { recognizer.startListening(intent) }
         catch (_: Exception) { listening = false; statusText = "تعذّر تشغيل الميكروفون." }
-    }
-
-    private fun offlineReply(raw: String): String {
-        val text = raw.lowercase(Locale("ar"))
-        return when {
-            text.contains("سلام") || text.contains("عسلامة") || text.contains("مرحبا") -> "عسلامة بيك! شنوة حوالك؟"
-            text.contains("اسمك") || text.contains("شكون") -> "أنا Assiliano، صاحبك الذكي."
-            text.contains("وقت") || text.contains("ساعة") -> "الوقت توّا ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())}."
-            text.contains("تاريخ") || text.contains("نهار") -> "اليوم ${SimpleDateFormat("EEEE، d MMMM yyyy", Locale("ar", "TN")).format(Date())}."
-            text.contains("افتح الإعدادات") || text.contains("افتح الاعدادات") -> {
-                try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } catch (_: Exception) {}
-                "باش نفتحلك إعدادات الهاتف."
-            }
-            text.contains("شكرا") || text.contains("يعطيك الصحة") -> "بالصحة! ديما موجود معاك."
-            else -> "سمعتك: «$raw». نجم نجاوبك على التحية والوقت والتاريخ وبعض الأوامر من غير إنترنت. للسؤال هذا نحتاج نفعّل الذكاء الاصطناعي عبر الإنترنت."
-        }
     }
 
     private fun speak(message: String) {
@@ -263,36 +308,31 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         val voices = textToSpeech?.voices.orEmpty()
         val arabicVoices = voices.filter { it.locale.language.equals("ar", true) }
-        val maleMarkers = listOf("male", "man", "masc", "masculine")
-        val tunisianMale = arabicVoices.firstOrNull {
+        val femaleMarkers = listOf("female", "woman", "fem", "feminine")
+        val tunisianFemale = arabicVoices.firstOrNull {
             it.locale.toLanguageTag().equals("ar-TN", true) &&
-                maleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
+                femaleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
         }
-        val arabicMale = arabicVoices.firstOrNull {
-            maleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
+        val arabicFemale = arabicVoices.firstOrNull {
+            femaleMarkers.any { marker -> it.name.contains(marker, ignoreCase = true) }
         }
-        val tunisianVoice = arabicVoices.firstOrNull {
-            it.locale.toLanguageTag().equals("ar-TN", true)
-        }
-        val selectedVoice = tunisianMale ?: arabicMale ?: tunisianVoice ?: arabicVoices.firstOrNull()
+        val tunisianVoice = arabicVoices.firstOrNull { it.locale.toLanguageTag().equals("ar-TN", true) }
+        val selectedVoice = tunisianFemale ?: arabicFemale ?: tunisianVoice ?: arabicVoices.firstOrNull()
 
         if (selectedVoice != null) {
             textToSpeech?.voice = selectedVoice
             textToSpeech?.setLanguage(selectedVoice.locale)
-            statusText = if (selectedVoice.locale.toLanguageTag().equals("ar-TN", true)) {
-                "الصوت التونسي متوفر"
-            } else if (maleMarkers.any { selectedVoice.name.contains(it, ignoreCase = true) }) {
-                "اخترت صوت عربي رجالي. اللهجة التونسية تتوقف على الصوت المتوفر."
+            statusText = if (femaleMarkers.any { selectedVoice.name.contains(it, ignoreCase = true) }) {
+                "الصوت العربي النسائي جاهز"
             } else {
-                "اخترت صوت عربي متوفر في الهاتف. تنجم تبدلو من إعدادات الصوت."
+                "الصوت العربي متوفر. اختيار الصوت النسائي يتوقف على الأصوات المثبتة في الهاتف."
             }
         } else {
             textToSpeech?.language = Locale("ar")
             statusText = "ما لقيتش صوت عربي مثبت. ثبّت صوت عربي من إعدادات الهاتف."
         }
-
         textToSpeech?.setSpeechRate(0.94f)
-        textToSpeech?.setPitch(0.96f)
+        textToSpeech?.setPitch(1.04f)
         ttsReady = true
     }
 
