@@ -27,7 +27,7 @@ jobs:
       - name: Generate optimized Assiliano 3D character
         run: |
           mkdir -p app/src/main/assets/models
-          npx --yes ara3d@0.9.0 export --preset "Female Executive" --detail medium --animations idle,talk --out /tmp/assiliano
+          npx --yes ara3d@0.9.0 export --preset "The Female Executive" --detail medium --animations idle,talk --out /tmp/assiliano
           MODEL="$(find /tmp/assiliano -type f -name '*.glb' -print -quit)"
           test -n "$MODEL"
           cp "$MODEL" app/src/main/assets/models/assiliano.glb
