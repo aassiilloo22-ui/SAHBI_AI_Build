@@ -1,0 +1,14 @@
+Assiliano 3D third-party components
+
+HumanForge (web 3D avatar runtime)
+- Package: humanforge 0.8.1
+- Source: https://github.com/abdulrehman043/humanforge
+- Code license: MIT
+- The runtime is loaded from esm.sh when the 3D stage starts.
+
+Human character assets
+- Source: https://github.com/abdulrehman043/humanforge/tree/v0.5.0/assets/human
+- Asset license: CC0 1.0 (public domain dedication), as stated by HumanForge.
+- Assets are loaded from jsDelivr and cached by Android WebView.
+
+The avatar is a generated digital character, not a real person.

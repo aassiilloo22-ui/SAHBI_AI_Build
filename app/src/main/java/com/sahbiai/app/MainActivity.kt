@@ -15,7 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
@@ -140,19 +139,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(0.92f)
-                                .clickable {
+                                .weight(0.92f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Assiliano3DStage(
+                                isSpeaking = speaking,
+                                onAvatarTap = {
                                     if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                         startListening()
                                     } else {
                                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                 },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AssilianoAvatar(
-                                isListening = listening,
-                                isSpeaking = speaking,
+                                onAvatarReady = { statusText = "Assiliano 3D جاهزة" },
+                                onAvatarError = { statusText = "مشكلة في 3D: $it" },
                                 modifier = Modifier.fillMaxSize()
                             )
                             Text(
@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     listening -> "نسمع فيك..."
                                     speaking -> "نحكيلك..."
                                     sending -> "نخمّم في إجابتك..."
-                                    else -> "المس الشخصية واحكي معايا"
+                                    else -> "المس Assiliano واحكي معاها"
                                 },
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp),
                                 color = Color(0xFFC5CBE0),
