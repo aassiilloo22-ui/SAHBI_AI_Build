@@ -60,6 +60,16 @@ try {
   }
 
   await page.waitForTimeout(1200);
+  const visualCheck = await page.evaluate(() => ({
+    rigged: window.__assilianoRigged === true,
+    animationFrames: window.__assilianoAnimationFrames || 0,
+    canvasHeight: document.querySelector("canvas")?.height || 0,
+    viewportHeight: window.innerHeight
+  }));
+  if (!visualCheck.rigged || visualCheck.animationFrames < 10 || visualCheck.canvasHeight < visualCheck.viewportHeight * 0.7) {
+    throw new Error("3D avatar stage/animation check failed: " + JSON.stringify(visualCheck));
+  }
+  console.log("ASSILIANO_3D_ANIMATION_OK " + JSON.stringify(visualCheck));
   await page.screenshot({ path: "artifacts/assiliano-3d-preview.png" });
   console.log("ASSILIANO_3D_SMOKE_TEST_OK " + JSON.stringify(result));
 } finally {
