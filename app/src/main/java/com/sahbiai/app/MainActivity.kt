@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
@@ -41,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,41 @@ import com.sahbiai.app.ui.theme.SahbiAITheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+
+@androidx.compose.runtime.Composable
+private fun AssilianoAvatar(listening: Boolean, thinking: Boolean) {
+    val ring = when {
+        listening -> Color(0xFF34D399)
+        thinking -> Color(0xFFA78BFA)
+        else -> Color(0xFF67E8F9)
+    }
+    Box(Modifier.size(174.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(166.dp)
+            .background(Brush.radialGradient(listOf(ring.copy(alpha = 0.28f), Color(0xFF172554), Color(0x0007111F))), CircleShape)
+            .border(2.dp, ring.copy(alpha = 0.72f), CircleShape))
+        Box(Modifier.size(132.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFF172554), Color(0xFF312E81), Color(0xFF164E63))), RoundedCornerShape(64.dp))
+            .border(2.dp, Color(0xFFBAE6FD).copy(alpha = 0.75f), RoundedCornerShape(64.dp)))
+        // Stylized luminous female digital face, drawn natively with Compose.
+        Box(Modifier.size(width = 92.dp, height = 116.dp).offset(y = 5.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF172554), Color(0xFF0F172A), Color(0xFF312E81))),
+                RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomStart = 36.dp, bottomEnd = 36.dp)))
+        Box(Modifier.size(width = 68.dp, height = 86.dp).offset(y = 5.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFE0D2), Color(0xFFE9B9C2), Color(0xFFB9C8F5))),
+                RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomStart = 30.dp, bottomEnd = 30.dp))
+            .border(1.dp, Color(0xFFFFF1F2).copy(alpha = 0.8f), RoundedCornerShape(34.dp)))
+        Row(Modifier.offset(y = 1.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp, 4.dp).background(Color(0xFF26345F), RoundedCornerShape(50)))
+            Box(Modifier.size(7.dp, 4.dp).background(Color(0xFF26345F), RoundedCornerShape(50)))
+        }
+        Box(Modifier.size(12.dp, 3.dp).offset(y = 28.dp).background(Color(0xFFB45375), RoundedCornerShape(50)))
+        Row(Modifier.offset(y = 48.dp), horizontalArrangement = Arrangement.spacedBy(62.dp)) {
+            Box(Modifier.size(8.dp).background(Color(0xFF67E8F9), CircleShape))
+            Box(Modifier.size(8.dp).background(Color(0xFFA78BFA), CircleShape))
+        }
+    }
+}
 
 private data class ChatMessage(val user: String, val assistant: String)
 
@@ -78,6 +117,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         heardText = memory.getString("last_user_message", "اضغط على الميكرو واحكي معايا.") ?: "اضغط على الميكرو واحكي معايا."
         answerText = memory.getString("last_assistant_reply", "عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.") ?: "عسلامة! أنا صاحبي."
         apiKeyDraft = memory.getString("gemini_api_key", "") ?: ""
@@ -92,7 +132,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { listening = false; statusText = "نحلّل في كلامك..." }
-                override fun onError(error: Int) { listening = false; statusText = "ما سمعتكش مليح. عاود جرّب." }
+                override fun onError(error: Int) {
+                    listening = false
+                    statusText = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "الميكروفون ما خدمش. تثبّت من إذن الصوت."
+                        SpeechRecognizer.ERROR_CLIENT -> "توقّف التسجيل. عاود اضغط على الميكرو."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "يلزم تسمح للتطبيق باستعمال الميكروفون."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "الإنترنت أو خدمة التعرّف على الكلام فيها مشكل."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ما فهمتش الكلام. قرّب للتلفون وعاود."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة. استنّى لحظة وعاود."
+                        SpeechRecognizer.ERROR_SERVER -> "خدمة التعرّف على الصوت ما جاوبتش."
+                        else -> "صار خطأ في التعرّف على الصوت ($error). جرّب من جديد."
+                    }
+                }
                 override fun onResults(results: Bundle?) {
                     listening = false
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
@@ -119,6 +171,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
+                            .imePadding()
                             .padding(horizontal = 18.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -130,26 +183,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             color = Color(0xFF7DD3FC)
                         )
                         Spacer(Modifier.height(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(154.dp)
-                                .background(
-                                    Brush.linearGradient(listOf(Color(0xFF164E83), Color(0xFF6D48B8), Color(0xFF0E7490))),
-                                    CircleShape
-                                )
-                                .border(3.dp, Color(0xFF8BE9FF).copy(alpha = 0.65f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(128.dp)
-                                    .background(Color(0xFF101E35), CircleShape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("🤖", fontSize = 76.sp)
-                            }
-                        }
+                        AssilianoAvatar(listening = listening, thinking = sending)
                         Spacer(Modifier.height(14.dp))
                         Text("Assiliano", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text("صاحبك الذكي • يحكي تونسي ويفهمك", fontSize = 15.sp, color = Color(0xFFB8C7DA))
@@ -219,7 +253,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("اكتبلي شنوة في بالك", color = Color(0xFFB8C7DA)) },
                             maxLines = 4,
-                            shape = RoundedCornerShape(18.dp)
+                            shape = RoundedCornerShape(18.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color(0xFFE2E8F0),
+                                cursorColor = Color(0xFF67E8F9),
+                                focusedBorderColor = Color(0xFF67E8F9),
+                                unfocusedBorderColor = Color(0xFF52647C),
+                                focusedContainerColor = Color(0xFF14243A),
+                                unfocusedContainerColor = Color(0xFF14243A),
+                                focusedLabelColor = Color(0xFF67E8F9),
+                                unfocusedLabelColor = Color(0xFFB8C7DA)
+                            )
                         )
                         Spacer(Modifier.height(9.dp))
                         Button(
@@ -273,7 +319,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     placeholder = { Text("الصق المفتاح هنا") },
                                     singleLine = true,
                                     visualTransformation = PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color(0xFFE2E8F0),
+                                        cursorColor = Color(0xFF67E8F9),
+                                        focusedBorderColor = Color(0xFF67E8F9),
+                                        unfocusedBorderColor = Color(0xFF52647C),
+                                        focusedContainerColor = Color(0xFF14243A),
+                                        unfocusedContainerColor = Color(0xFF14243A),
+                                        focusedLabelColor = Color(0xFF67E8F9),
+                                        unfocusedLabelColor = Color(0xFFB8C7DA),
+                                        focusedPlaceholderColor = Color(0xFF94A3B8),
+                                        unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                                    )
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { saveApiKey() }, enabled = apiKeyDraft.isNotBlank()) { Text("حفظ المفتاح") }
@@ -380,8 +439,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val recognizer = speechRecognizer ?: run { statusText = "خدمة التعرّف على الصوت غير متاحة."; return }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-TN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-TN")
+            // "ar-TN" is not supported by every Huawei speech provider.
+            // Use standard Arabic so the installed recognizer can choose its closest dialect.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
