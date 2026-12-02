@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var draftText by mutableStateOf("")
     private var apiKeyDraft by mutableStateOf("")
     private var openAiApiKeyDraft by mutableStateOf("")
-    private var selectedProvider by mutableStateOf("gemini")
+    private var selectedProvider by mutableStateOf("openai")
     private val chatHistory = mutableStateListOf<ChatMessage>()
     private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
 
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         answerText = memory.getString("last_assistant_reply", "عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.") ?: "عسلامة! أنا صاحبي."
         apiKeyDraft = memory.getString("gemini_api_key", "") ?: ""
         openAiApiKeyDraft = memory.getString("openai_api_key", "") ?: ""
-        selectedProvider = memory.getString("ai_provider", "gemini") ?: "gemini"
+        selectedProvider = memory.getString("ai_provider", "openai") ?: "openai"
         loadChatHistory()
         textToSpeech = TextToSpeech(this, this)
 
@@ -358,40 +358,52 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun askAssistant(message: String) {
-        val provider = memory.getString("ai_provider", selectedProvider).orEmpty()
-        val apiKey = if (provider == "openai") {
-            memory.getString("openai_api_key", "").orEmpty()
-        } else {
-            memory.getString("gemini_api_key", "").orEmpty()
+        val provider = memory.getString("ai_provider", selectedProvider).orEmpty().ifBlank { "openai" }
+        val openAiKey = memory.getString("openai_api_key", "").orEmpty()
+        val geminiKey = memory.getString("gemini_api_key", "").orEmpty()
+
+        if (provider == "openai" && openAiKey.isBlank() && geminiKey.isBlank()) {
+            answerText = "باش تستعمل ChatGPT، حطّ مفتاح OpenAI API في الإعدادات. وتنجم تزيد مفتاح Gemini كاحتياطي."
+            statusText = "يلزم مفتاح OpenAI API"
+            return
         }
-        if (apiKey.isBlank()) {
-            answerText = if (provider == "openai") {
-                "باش نربطك بـ ChatGPT، افتح الإعدادات وحطّ مفتاح OpenAI API."
-            } else {
-                "باش نربطك بـ Gemini، حطّ مفتاحك في الإعدادات."
-            }
-            statusText = if (provider == "openai") "يلزم مفتاح OpenAI API" else "يلزم مفتاح Gemini"
+        if (provider == "gemini" && geminiKey.isBlank()) {
+            answerText = "حطّ مفتاح Gemini في الإعدادات، أو اختار ChatGPT إذا مفتاح OpenAI موجود."
+            statusText = "يلزم مفتاح Gemini"
             return
         }
         if (sending) return
         sending = true
-        statusText = "صاحبي يفكّر..."
+        statusText = if (provider == "openai") "ChatGPT يفكّر..." else "Gemini يفكّر..."
         val previous = chatHistory.map { it.user to it.assistant }
         Thread {
             try {
-                val reply = if (provider == "openai") OpenAIClient.generate(apiKey, previous, message) else GeminiClient.generate(apiKey, previous, message)
+                val reply: String
+                var usedFallback = false
+                if (provider == "openai") {
+                    reply = try {
+                        if (openAiKey.isBlank()) throw IllegalStateException("مفتاح OpenAI موش موجود.")
+                        OpenAIClient.generate(openAiKey, previous, message)
+                    } catch (openAiError: Exception) {
+                        if (geminiKey.isBlank()) throw openAiError
+                        usedFallback = true
+                        GeminiClient.generate(geminiKey, previous, message)
+                    }
+                } else {
+                    reply = GeminiClient.generate(geminiKey, previous, message)
+                }
                 runOnUiThread {
                     answerText = reply
                     saveExchange(message, reply)
                     sending = false
-                    statusText = "موجود معاك"
+                    statusText = if (usedFallback) "ChatGPT موش متاح؛ Gemini خدم كاحتياطي" else "موجود معاك"
                     speak(reply)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     answerText = error.message ?: "صار مشكل في الاتصال. عاود جرّب."
                     sending = false
-                    statusText = if (provider == "openai") "ما نجّمش نتصل بـ ChatGPT" else "ما نجّمش نتصل بـ Gemini"
+                    statusText = if (provider == "openai") "ChatGPT وGemini موش متاحين" else "ما نجّمش نتصل بـ Gemini"
                 }
             }
         }.start()
