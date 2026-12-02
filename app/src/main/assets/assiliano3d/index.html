@@ -68,7 +68,9 @@
 
         const onReady = useCallback((avatar) => {
           avatarRef.current = avatar;
-          avatar.setMood("smiling", 0.22);
+          avatar.setExpression("mouthSmile", 0.18);
+          avatar.setExpression("cheekSquintLeft", 0.08);
+          avatar.setExpression("cheekSquintRight", 0.08);
 
           const spine = avatar.bones.find((bone) => bone.name.endsWith("Spine2"));
           const head = avatar.bones.find((bone) => bone.name.endsWith("Head"));
@@ -118,10 +120,23 @@
           window.Assiliano3D = {
             setSpeaking(value) {
               speakingRef.current = !!value;
-              avatar.setMood(value ? "smiling" : "neutral", value ? 0.38 : 0.18);
+              avatar.setExpression("mouthSmile", value ? 0.24 : 0.12);
+              avatar.setExpression("cheekSquintLeft", value ? 0.12 : 0.04);
+              avatar.setExpression("cheekSquintRight", value ? 0.12 : 0.04);
+              canvasRef.current?.render();
             },
             setMood(mood) {
-              avatar.setMood(String(mood || "neutral"), 0.65);
+              const moods = {
+                smiling: { mouthSmile: 0.28, cheekSquintLeft: 0.12, cheekSquintRight: 0.12 },
+                joy: { mouthSmile: 0.48, cheekSquintLeft: 0.22, cheekSquintRight: 0.22, eyeSquintLeft: 0.12, eyeSquintRight: 0.12 },
+                sad: { mouthFrownLeft: 0.22, mouthFrownRight: 0.22, browInnerUp: 0.18 },
+                surprised: { jawOpen: 0.22, eyeWideLeft: 0.2, eyeWideRight: 0.2, browOuterUpLeft: 0.16, browOuterUpRight: 0.16 },
+                angry: { browDownLeft: 0.2, browDownRight: 0.2, noseSneerLeft: 0.12, noseSneerRight: 0.12 },
+                neutral: { mouthSmile: 0.08 }
+              };
+              const weights = moods[String(mood || "neutral")] || moods.neutral;
+              const names = ["mouthSmile", "cheekSquintLeft", "cheekSquintRight", "eyeSquintLeft", "eyeSquintRight", "mouthFrownLeft", "mouthFrownRight", "browInnerUp", "jawOpen", "eyeWideLeft", "eyeWideRight", "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "browDownRight", "noseSneerLeft", "noseSneerRight"];
+              for (const name of names) avatar.setExpression(name, weights[name] || 0);
               canvasRef.current?.render();
             }
           };
