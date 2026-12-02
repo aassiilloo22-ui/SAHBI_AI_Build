@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var speaking by mutableStateOf(false)
 
     private var heardText by mutableStateOf("اضغط على الميكرو واحكي معايا.")
     private var answerText by mutableStateOf("عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.")
@@ -112,6 +114,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(4.dp))
                         Text("Assiliano • صاحبي", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                         Text("مساعدك الذكي باللهجة التونسية")
+                        Spacer(Modifier.height(8.dp))
+                        AssilianoAvatar(isListening = listening, isSpeaking = speaking, modifier = Modifier.fillMaxWidth().height(250.dp))
                         Spacer(Modifier.height(12.dp))
 
                         OutlinedTextField(
@@ -306,6 +310,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
 
+        textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { runOnUiThread { speaking = true } }
+            override fun onDone(utteranceId: String?) { runOnUiThread { speaking = false } }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { runOnUiThread { speaking = false } }
+        })
         val voices = textToSpeech?.voices.orEmpty()
         val arabicVoices = voices.filter { it.locale.language.equals("ar", true) }
         val femaleMarkers = listOf("female", "woman", "fem", "feminine")
