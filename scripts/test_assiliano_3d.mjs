@@ -19,7 +19,9 @@ try {
   });
 
   const pageErrors = [];
-  page.on("pageerror", error => pageErrors.push(error.message));
+  const failedRequests = [];
+  page.on("pageerror", error => pageErrors.push(error.stack || error.message));
+  page.on("requestfailed", request => failedRequests.push({ url: request.url(), error: request.failure()?.errorText || "unknown" }));
   page.on("console", message => {
     if (message.type() === "error") pageErrors.push(message.text());
   });
@@ -40,19 +42,21 @@ try {
   await page.waitForFunction(
     () => window.__assilianoReady === true || typeof window.__assilianoError === "string",
     null,
-    { timeout: 120000 }
-  );
+    { timeout: 30000 }
+  ).catch(() => {});
 
   const result = await page.evaluate(() => ({
     ready: window.__assilianoReady === true,
     error: window.__assilianoError || null,
     canvasCount: document.querySelectorAll("canvas").length,
     canvasWidth: document.querySelector("canvas")?.width || 0,
-    canvasHeight: document.querySelector("canvas")?.height || 0
+    canvasHeight: document.querySelector("canvas")?.height || 0,
+    pageText: document.body.innerText.slice(0, 500),
+    readyState: document.readyState
   }));
 
   if (!result.ready || result.canvasCount < 1 || result.canvasWidth < 1 || result.canvasHeight < 1) {
-    throw new Error("3D avatar did not render: " + JSON.stringify(result) + " | " + pageErrors.join(" | "));
+    throw new Error("3D avatar did not render: " + JSON.stringify(result) + " | PAGE ERRORS: " + pageErrors.join(" | ") + " | FAILED REQUESTS: " + JSON.stringify(failedRequests));
   }
 
   await page.waitForTimeout(1200);
