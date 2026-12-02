@@ -27,9 +27,35 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Setup Node.js for 3D smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Verify the real 3D avatar renders
+        run: |
+          mkdir -p artifacts
+          python3 -m http.server 4173 --directory app/src/main/assets/assiliano3d > /tmp/assiliano-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID' EXIT
+          node scripts/test_assiliano_3d.mjs
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Sahbi-AI-APK
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload 3D preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Assiliano-3D-Preview
+          path: artifacts/assiliano-3d-preview.png
           if-no-files-found: error
