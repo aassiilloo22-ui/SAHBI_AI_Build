@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var statusText by mutableStateOf("موجود")
     private var draftText by mutableStateOf("")
     private var apiKeyDraft by mutableStateOf("")
+    private var openAiApiKeyDraft by mutableStateOf("")
+    private var selectedProvider by mutableStateOf("gemini")
     private val chatHistory = mutableStateListOf<ChatMessage>()
     private val memory by lazy { getSharedPreferences("sahbi_local_memory", MODE_PRIVATE) }
 
@@ -79,6 +81,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         heardText = memory.getString("last_user_message", "اضغط على الميكرو واحكي معايا.") ?: "اضغط على الميكرو واحكي معايا."
         answerText = memory.getString("last_assistant_reply", "عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.") ?: "عسلامة! أنا صاحبي."
         apiKeyDraft = memory.getString("gemini_api_key", "") ?: ""
+        openAiApiKeyDraft = memory.getString("openai_api_key", "") ?: ""
+        selectedProvider = memory.getString("ai_provider", "gemini") ?: "gemini"
         loadChatHistory()
         textToSpeech = TextToSpeech(this, this)
 
@@ -96,7 +100,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (spoken.isNotBlank()) {
                         heardText = spoken
-                        askGemini(spoken)
+                        askAssistant(spoken)
                     } else statusText = "ما وصلنيش كلام واضح. عاود جرّب."
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
@@ -209,6 +213,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                         if (showSettings.value) {
                             Spacer(Modifier.height(10.dp))
+                            Text("اختار العقل اللي تحب Assiliano تستعملو", color = Color.White, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { selectedProvider = "gemini"; memory.edit().putString("ai_provider", "gemini").apply(); statusText = "اخترت Gemini" }) { Text(if (selectedProvider == "gemini") "✓ Gemini" else "Gemini") }
+                                OutlinedButton(onClick = { selectedProvider = "openai"; memory.edit().putString("ai_provider", "openai").apply(); statusText = "اخترت ChatGPT" }) { Text(if (selectedProvider == "openai") "✓ ChatGPT" else "ChatGPT") }
+                            }
+                            Spacer(Modifier.height(6.dp))
                             OutlinedTextField(
                                 value = apiKeyDraft,
                                 onValueChange = { apiKeyDraft = it },
@@ -226,7 +236,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة Google." }
                                 }) { Text("الحصول على مفتاح") }
                             }
-                            Text("المفتاح يتحفظ في هاتفك.", color = Color(0xFFAEB7D0), fontSize = 11.sp)
+                            OutlinedTextField(
+                                value = openAiApiKeyDraft,
+                                onValueChange = { openAiApiKeyDraft = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("مفتاح OpenAI API متاع ChatGPT") },
+                                placeholder = { Text("sk-...") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { saveOpenAiApiKey() }, enabled = openAiApiKeyDraft.isNotBlank()) { Text("حفظ مفتاح OpenAI") }
+                                OutlinedButton(onClick = {
+                                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://platform.openai.com/api-keys"))) }
+                                    catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة OpenAI." }
+                                }) { Text("إنشاء مفتاح") }
+                            }
+                            Text("اختار Gemini أو ChatGPT. كل واحد يستعمل مفتاحه الخاص. المفاتيح محفوظة محلياً في بيانات التطبيق؛ لا تشاركها مع أي شخص.", color = Color(0xFFAEB7D0), fontSize = 11.sp)
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -315,14 +342,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (message.isEmpty() || sending) return
         draftText = ""
         heardText = message
-        askGemini(message)
+        askAssistant(message)
     }
 
-    private fun askGemini(message: String) {
-        val apiKey = memory.getString("gemini_api_key", "").orEmpty()
+    private fun saveOpenAiApiKey() {
+        val key = openAiApiKeyDraft.trim()
+        if (key.isBlank()) {
+            statusText = "اكتب مفتاح OpenAI قبل الحفظ."
+            return
+        }
+        memory.edit().putString("openai_api_key", key).putString("ai_provider", "openai").apply()
+        openAiApiKeyDraft = key
+        selectedProvider = "openai"
+        statusText = "تحفظ مفتاح OpenAI واخترنا ChatGPT."
+    }
+
+    private fun askAssistant(message: String) {
+        val provider = memory.getString("ai_provider", selectedProvider).orEmpty()
+        val apiKey = if (provider == "openai") {
+            memory.getString("openai_api_key", "").orEmpty()
+        } else {
+            memory.getString("gemini_api_key", "").orEmpty()
+        }
         if (apiKey.isBlank()) {
-            answerText = "باش نربطك بـ Gemini، حطّ مفتاحك المجاني في الخانة اللي فوق."
-            statusText = "يلزم مفتاح Gemini مجاني"
+            answerText = if (provider == "openai") {
+                "باش نربطك بـ ChatGPT، افتح الإعدادات وحطّ مفتاح OpenAI API."
+            } else {
+                "باش نربطك بـ Gemini، حطّ مفتاحك في الإعدادات."
+            }
+            statusText = if (provider == "openai") "يلزم مفتاح OpenAI API" else "يلزم مفتاح Gemini"
             return
         }
         if (sending) return
@@ -331,7 +379,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val previous = chatHistory.map { it.user to it.assistant }
         Thread {
             try {
-                val reply = GeminiClient.generate(apiKey, previous, message)
+                val reply = if (provider == "openai") OpenAIClient.generate(apiKey, previous, message) else GeminiClient.generate(apiKey, previous, message)
                 runOnUiThread {
                     answerText = reply
                     saveExchange(message, reply)
@@ -343,7 +391,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     answerText = error.message ?: "صار مشكل في الاتصال. عاود جرّب."
                     sending = false
-                    statusText = "ما نجّمش نتصل بـ Gemini"
+                    statusText = if (provider == "openai") "ما نجّمش نتصل بـ ChatGPT" else "ما نجّمش نتصل بـ Gemini"
                 }
             }
         }.start()
