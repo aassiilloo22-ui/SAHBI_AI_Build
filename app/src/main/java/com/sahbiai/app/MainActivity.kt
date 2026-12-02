@@ -114,6 +114,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text("مساعدك الذكي باللهجة التونسية")
                         Spacer(Modifier.height(12.dp))
 
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(8.dp)) {
+                                Text(
+                                    "Assiliano • الشخصية ثلاثية الأبعاد",
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Assiliano3DStage(
+                                    modifier = Modifier.fillMaxWidth().height(250.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+
                         OutlinedTextField(
                             value = apiKeyDraft,
                             onValueChange = { apiKeyDraft = it },

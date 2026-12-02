@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.sahbiai.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sahbiai.app"
@@ -32,5 +32,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+
+    // Filament-based 3D renderer. 4.18.0 is the compatible SceneView line
+    // for this project's AGP 8.x / Kotlin 2.2 / JVM 17 toolchain.
+    implementation("io.github.sceneview:sceneview:4.18.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
