@@ -13,6 +13,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +29,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
@@ -32,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -49,6 +62,41 @@ import com.sahbiai.app.ui.theme.SahbiAITheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+
+@androidx.compose.runtime.Composable
+private fun AssilianoAvatar(listening: Boolean, thinking: Boolean) {
+    val ring = when {
+        listening -> Color(0xFF34D399)
+        thinking -> Color(0xFFA78BFA)
+        else -> Color(0xFF67E8F9)
+    }
+    Box(Modifier.size(174.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(166.dp)
+            .background(Brush.radialGradient(listOf(ring.copy(alpha = 0.28f), Color(0xFF172554), Color(0x0007111F))), CircleShape)
+            .border(2.dp, ring.copy(alpha = 0.72f), CircleShape))
+        Box(Modifier.size(132.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFF172554), Color(0xFF312E81), Color(0xFF164E63))), RoundedCornerShape(64.dp))
+            .border(2.dp, Color(0xFFBAE6FD).copy(alpha = 0.75f), RoundedCornerShape(64.dp)))
+        // Stylized luminous female digital face, drawn natively with Compose.
+        Box(Modifier.size(width = 92.dp, height = 116.dp).offset(y = 5.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF172554), Color(0xFF0F172A), Color(0xFF312E81))),
+                RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomStart = 36.dp, bottomEnd = 36.dp)))
+        Box(Modifier.size(width = 68.dp, height = 86.dp).offset(y = 5.dp)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFE0D2), Color(0xFFE9B9C2), Color(0xFFB9C8F5))),
+                RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp, bottomStart = 30.dp, bottomEnd = 30.dp))
+            .border(1.dp, Color(0xFFFFF1F2).copy(alpha = 0.8f), RoundedCornerShape(34.dp)))
+        Row(Modifier.offset(y = 1.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp, 4.dp).background(Color(0xFF26345F), RoundedCornerShape(50)))
+            Box(Modifier.size(7.dp, 4.dp).background(Color(0xFF26345F), RoundedCornerShape(50)))
+        }
+        Box(Modifier.size(12.dp, 3.dp).offset(y = 28.dp).background(Color(0xFFB45375), RoundedCornerShape(50)))
+        Row(Modifier.offset(y = 48.dp), horizontalArrangement = Arrangement.spacedBy(62.dp)) {
+            Box(Modifier.size(8.dp).background(Color(0xFF67E8F9), CircleShape))
+            Box(Modifier.size(8.dp).background(Color(0xFFA78BFA), CircleShape))
+        }
+    }
+}
 
 private data class ChatMessage(val user: String, val assistant: String)
 
@@ -69,6 +117,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         heardText = memory.getString("last_user_message", "اضغط على الميكرو واحكي معايا.") ?: "اضغط على الميكرو واحكي معايا."
         answerText = memory.getString("last_assistant_reply", "عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.") ?: "عسلامة! أنا صاحبي."
         apiKeyDraft = memory.getString("gemini_api_key", "") ?: ""
@@ -83,7 +132,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { listening = false; statusText = "نحلّل في كلامك..." }
-                override fun onError(error: Int) { listening = false; statusText = "ما سمعتكش مليح. عاود جرّب." }
+                override fun onError(error: Int) {
+                    listening = false
+                    statusText = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "الميكروفون ما خدمش. تثبّت من إذن الصوت."
+                        SpeechRecognizer.ERROR_CLIENT -> "توقّف التسجيل. عاود اضغط على الميكرو."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "يلزم تسمح للتطبيق باستعمال الميكروفون."
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "الإنترنت أو خدمة التعرّف على الكلام فيها مشكل."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ما فهمتش الكلام. قرّب للتلفون وعاود."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "خدمة الصوت مشغولة. استنّى لحظة وعاود."
+                        SpeechRecognizer.ERROR_SERVER -> "خدمة التعرّف على الصوت ما جاوبتش."
+                        else -> "صار خطأ في التعرّف على الصوت ($error). جرّب من جديد."
+                    }
+                }
                 override fun onResults(results: Bundle?) {
                     listening = false
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
@@ -102,89 +163,134 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                     if (granted) startListening() else statusText = "لازم تسمح باستعمال الميكروفون."
                 }
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color(0xFF07111F)
+                ) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Sahbi AI", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Assiliano • صاحبي", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Text("مساعدك الذكي باللهجة التونسية")
-                        Spacer(Modifier.height(12.dp))
-
-                        OutlinedTextField(
-                            value = apiKeyDraft,
-                            onValueChange = { apiKeyDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("مفتاح Gemini المجاني") },
-                            placeholder = { Text("الصق المفتاح هنا") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        Text(
+                            "SAHBI AI",
+                            fontSize = 13.sp,
+                            letterSpacing = 3.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF7DD3FC)
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { saveApiKey() }, enabled = apiKeyDraft.isNotBlank()) { Text("حفظ المفتاح") }
-                            OutlinedButton(onClick = {
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                                catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة Google." }
-                            }) { Text("مفتاح مجاني") }
-                        }
-                        Text("المفتاح يتحفظ في الهاتف وما يلزمكش تبعثهولي.", style = MaterialTheme.typography.bodySmall)
-
                         Spacer(Modifier.height(12.dp))
+                        AssilianoAvatar(listening = listening, thinking = sending)
+                        Spacer(Modifier.height(14.dp))
+                        Text("Assiliano", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("صاحبك الذكي • يحكي تونسي ويفهمك", fontSize = 15.sp, color = Color(0xFFB8C7DA))
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            modifier = Modifier
+                                .background(Color(0xFF102B35), RoundedCornerShape(50))
+                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                        ) {
+                            Box(Modifier.size(7.dp).background(Color(0xFF34D399), CircleShape))
+                            Text(statusText, color = Color(0xFFA7F3D0), fontSize = 12.sp)
+                        }
+
+                        Spacer(Modifier.height(20.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF111F32))
                         ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(statusText, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().height(230.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(chatHistory) { entry ->
-                                        Column {
-                                            Text("إنت قلت:", fontWeight = FontWeight.Bold)
-                                            Text(entry.user)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text("صاحبي يجاوبك:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(entry.assistant)
+                            Column(Modifier.padding(16.dp)) {
+                                Text("نحكيوا؟", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(10.dp))
+                                if (chatHistory.isEmpty()) {
+                                    Text(
+                                        "عسلامة بيك! أنا Assiliano، صاحبك. احكيلي على راحتك، نسمعك ونعاونك.",
+                                        color = Color(0xFFE2E8F0),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color(0xFF1D3550), RoundedCornerShape(18.dp))
+                                            .padding(14.dp)
+                                    )
+                                } else {
+                                    chatHistory.forEach { entry ->
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Text("إنت", color = Color(0xFF7DD3FC), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text(
+                                                entry.user,
+                                                color = Color.White,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(Color(0xFF18324B), RoundedCornerShape(16.dp))
+                                                    .padding(12.dp)
+                                            )
+                                            Spacer(Modifier.height(8.dp))
+                                            Text("Assiliano", color = Color(0xFFC4B5FD), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text(
+                                                entry.assistant,
+                                                color = Color(0xFFF1F5F9),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(Color(0xFF24223F), RoundedCornerShape(16.dp))
+                                                    .padding(12.dp)
+                                            )
                                         }
+                                        Spacer(Modifier.height(14.dp))
                                     }
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
                             value = draftText,
                             onValueChange = { draftText = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("اكتبلي شنوة تحب تقول...") },
-                            maxLines = 3
+                            label = { Text("اكتبلي شنوة في بالك", color = Color(0xFFB8C7DA)) },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(18.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color(0xFFE2E8F0),
+                                cursorColor = Color(0xFF67E8F9),
+                                focusedBorderColor = Color(0xFF67E8F9),
+                                unfocusedBorderColor = Color(0xFF52647C),
+                                focusedContainerColor = Color(0xFF14243A),
+                                unfocusedContainerColor = Color(0xFF14243A),
+                                focusedLabelColor = Color(0xFF67E8F9),
+                                unfocusedLabelColor = Color(0xFFB8C7DA)
+                            )
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(9.dp))
                         Button(
                             onClick = { sendTextMessage() },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = draftText.isNotBlank() && !sending
-                        ) { Text(if (sending) "نخمّم..." else "ابعث رسالة") }
-                        Spacer(Modifier.height(10.dp))
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            enabled = draftText.isNotBlank() && !sending,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(if (sending) "نخمّم في إجابتك..." else "ابعث لصاحبك")
+                        }
+                        Spacer(Modifier.height(9.dp))
                         Button(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                                     startListening()
                                 else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            enabled = !listening && !sending
-                        ) { Text(if (listening) "نسمع فيك..." else "🎙 احكي مع صاحبي") }
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            enabled = !listening && !sending,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(if (listening) "نسمع فيك..." else "🎙 احكي مع Assiliano")
+                        }
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(onClick = { speak(answerText) }) { Text("🔊 عاود الجواب") }
                             OutlinedButton(onClick = {
                                 heardText = "اضغط على الميكرو واحكي معايا."
@@ -194,6 +300,53 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 memory.edit().remove("last_user_message").remove("last_assistant_reply").remove("chat_history").apply()
                                 statusText = "تمسحت المحادثة"
                             }) { Text("مسح المحادثة") }
+                        }
+
+                        Spacer(Modifier.height(18.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF111F32))
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("إعداد ربط Gemini", color = Color.White, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = apiKeyDraft,
+                                    onValueChange = { apiKeyDraft = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("مفتاح Gemini المجاني") },
+                                    placeholder = { Text("الصق المفتاح هنا") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color(0xFFE2E8F0),
+                                        cursorColor = Color(0xFF67E8F9),
+                                        focusedBorderColor = Color(0xFF67E8F9),
+                                        unfocusedBorderColor = Color(0xFF52647C),
+                                        focusedContainerColor = Color(0xFF14243A),
+                                        unfocusedContainerColor = Color(0xFF14243A),
+                                        focusedLabelColor = Color(0xFF67E8F9),
+                                        unfocusedLabelColor = Color(0xFFB8C7DA),
+                                        focusedPlaceholderColor = Color(0xFF94A3B8),
+                                        unfocusedPlaceholderColor = Color(0xFF94A3B8)
+                                    )
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { saveApiKey() }, enabled = apiKeyDraft.isNotBlank()) { Text("حفظ المفتاح") }
+                                    OutlinedButton(onClick = {
+                                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
+                                        catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة Google." }
+                                    }) { Text("مفتاح مجاني") }
+                                }
+                                Text(
+                                    "المفتاح يتحفظ في الهاتف وما يلزمكش تبعثهولي.",
+                                    color = Color(0xFF94A3B8),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
@@ -286,8 +439,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val recognizer = speechRecognizer ?: run { statusText = "خدمة التعرّف على الصوت غير متاحة."; return }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-TN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-TN")
+            // "ar-TN" is not supported by every Huawei speech provider.
+            // Use standard Arabic so the installed recognizer can choose its closest dialect.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar")
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
