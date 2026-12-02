@@ -7,8 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -24,34 +22,94 @@ import kotlin.math.sin
 @Composable
 fun AssilianoAvatar(isListening: Boolean, isSpeaking: Boolean, modifier: Modifier = Modifier) {
     val motion = rememberInfiniteTransition(label = "assiliano_motion")
-    val breath by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
-    val blink by motion.animateFloat(1f, 0.08f, infiniteRepeatable(tween(130, delayMillis = 2600), RepeatMode.Reverse), label = "blink")
-    val talk by motion.animateFloat(0.12f, 1f, infiniteRepeatable(tween(180, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "talk")
-    val glow = if (isListening) Color(0xFF45D9D0) else Color(0xFF9A75FF)
-    Box(modifier = modifier) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height * 0.49f
-            val u = size.minDimension / 250f
-            val bob = sin(breath * Math.PI).toFloat() * 5f * u
-            val hy = cy - 8f * u + bob
-            val hw = 112f * u
-            val hh = 140f * u
-            drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.25f + breath * 0.10f), Color.Transparent), Offset(cx, cy), 118f * u), 118f * u, Offset(cx, cy))
-            drawRoundRect(Brush.linearGradient(listOf(Color(0xFF252B48), Color(0xFF111827))), Offset(cx - 78f*u, hy + 77f*u), Size(156f*u, 112f*u), CornerRadius(48f*u))
-            drawRoundRect(glow.copy(alpha = 0.75f), Offset(cx - 43f*u, hy + 87f*u), Size(86f*u, 3f*u), CornerRadius(2f*u))
-            drawRoundRect(Color(0xFFB97861), Offset(cx - 17f*u, hy + 58f*u), Size(34f*u, 38f*u), CornerRadius(12f*u))
-            drawOval(Color(0xFFC98770), Offset(cx - 60f*u, hy + 35f*u), Size(20f*u, 34f*u))
-            drawOval(Color(0xFFC98770), Offset(cx + 40f*u, hy + 35f*u), Size(20f*u, 34f*u))
-            drawOval(Brush.linearGradient(listOf(Color(0xFFF1C5A6), Color(0xFFC98770))), Offset(cx - hw/2, hy - hh/2), Size(hw, hh))
-            drawArc(Color(0xFF171522), 180f, 180f, false, Offset(cx - hw/2 - 2f*u, hy - hh/2 - 7f*u), Size(hw + 4f*u, 83f*u), style = Stroke(17f*u, cap = StrokeCap.Round))
-            drawOval(Color(0xFF171522), Offset(cx - 43f*u, hy - 70f*u), Size(53f*u, 27f*u))
-            val ey = hy - 3f*u
-            drawOval(Color(0xFF33252B), Offset(cx - 32f*u, ey - 3f*u*blink), Size(13f*u, 5f*u + 8f*u*blink))
-            drawOval(Color(0xFF33252B), Offset(cx + 19f*u, ey - 3f*u*blink), Size(13f*u, 5f*u + 8f*u*blink))
-            val mh = if (isSpeaking) (5f + talk*13f)*u else 4f*u
-            drawRoundRect(Color(0xFF713D43), Offset(cx - 10f*u, hy + 28f*u - mh/2), Size(20f*u, mh), CornerRadius(8f*u))
-            if (isListening) drawCircle(glow.copy(alpha = 0.9f), 103f*u, Offset(cx, cy), style = Stroke(2f*u))
+    val breath by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val blink by motion.animateFloat(1f, 0.06f, infiniteRepeatable(tween(120, delayMillis = 3100), RepeatMode.Reverse), label = "blink")
+    val talk by motion.animateFloat(0.08f, 1f, infiniteRepeatable(tween(150, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "talk")
+    val glow = if (isListening) Color(0xFF4BE2D0) else Color(0xFF9D83FF)
+
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height * 0.48f
+        val u = (size.minDimension / 270f).coerceAtMost(1.25f)
+        val bob = sin(breath * Math.PI).toFloat() * 4.5f * u
+        val hy = cy - 8f * u + bob
+        val headW = 116f * u
+        val headH = 146f * u
+        val head = Offset(cx, hy)
+
+        // Soft studio halo and subtle orbital rings.
+        drawCircle(
+            Brush.radialGradient(
+                listOf(glow.copy(alpha = if (isListening) 0.30f else 0.20f), Color(0xFF4C5B91).copy(alpha = 0.08f), Color.Transparent),
+                head, 150f * u
+            ), 150f * u, head
+        )
+        drawCircle(glow.copy(alpha = 0.16f), 119f * u, head, style = Stroke(1.2f * u))
+        if (isListening) {
+            drawCircle(glow.copy(alpha = 0.75f), 128f * u, head, style = Stroke(2.2f * u))
+            drawCircle(glow.copy(alpha = 0.5f), 5f * u, Offset(cx + 132f*u, hy - 24f*u))
+        }
+
+        // Shoulders, jacket and neck.
+        drawOval(
+            Brush.verticalGradient(listOf(Color(0xFF465078), Color(0xFF151C35))),
+            Offset(cx - 112f*u, hy + 100f*u), Size(224f*u, 118f*u)
+        )
+        drawRoundRect(
+            Brush.linearGradient(listOf(Color(0xFF343E62), Color(0xFF11182D))),
+            Offset(cx - 78f*u, hy + 88f*u), Size(156f*u, 100f*u), CornerRadius(42f*u)
+        )
+        drawRoundRect(Color(0xFFB97865), Offset(cx - 17f*u, hy + 64f*u), Size(34f*u, 42f*u), CornerRadius(12f*u))
+        drawLine(Color(0xFF9C8BCE).copy(alpha = 0.75f), Offset(cx - 43f*u, hy + 104f*u), Offset(cx, hy + 137f*u), 2f*u)
+        drawLine(Color(0xFF9C8BCE).copy(alpha = 0.75f), Offset(cx + 43f*u, hy + 104f*u), Offset(cx, hy + 137f*u), 2f*u)
+        drawRoundRect(glow.copy(alpha = 0.85f), Offset(cx - 25f*u, hy + 113f*u), Size(50f*u, 3f*u), CornerRadius(2f*u))
+
+        // Ears and softly shaded face.
+        drawOval(Color(0xFFB97865), Offset(cx - 65f*u, hy + 20f*u), Size(19f*u, 32f*u))
+        drawOval(Color(0xFFB97865), Offset(cx + 46f*u, hy + 20f*u), Size(19f*u, 32f*u))
+        drawOval(
+            Brush.linearGradient(listOf(Color(0xFFFFDCC2), Color(0xFFE9B99D), Color(0xFFC98770))),
+            Offset(cx - headW/2f, hy - headH/2f), Size(headW, headH)
+        )
+        drawOval(Color.White.copy(alpha = 0.10f), Offset(cx - 45f*u, hy - 52f*u), Size(26f*u, 65f*u))
+
+        // Hair silhouette and swept fringe.
+        drawArc(Color(0xFF171827), 180f, 180f, false,
+            Offset(cx - headW/2f - 4f*u, hy - headH/2f - 12f*u),
+            Size(headW + 8f*u, 94f*u), style = Stroke(22f*u, cap = StrokeCap.Round))
+        drawOval(Color(0xFF171827), Offset(cx - 56f*u, hy - 69f*u), Size(38f*u, 34f*u))
+        drawOval(Color(0xFF171827), Offset(cx + 21f*u, hy - 72f*u), Size(39f*u, 35f*u))
+        drawArc(Color(0xFF343449), 205f, 105f, false,
+            Offset(cx - 51f*u, hy - 80f*u), Size(104f*u, 54f*u),
+            style = Stroke(5f*u, cap = StrokeCap.Round))
+
+        // Brows and expressive eyes.
+        val eyeY = hy - 4f*u
+        drawLine(Color(0xFF49313A), Offset(cx - 39f*u, eyeY - 17f*u), Offset(cx - 17f*u, eyeY - 19f*u), 3f*u, StrokeCap.Round)
+        drawLine(Color(0xFF49313A), Offset(cx + 17f*u, eyeY - 19f*u), Offset(cx + 39f*u, eyeY - 17f*u), 3f*u, StrokeCap.Round)
+        val eyeHeight = (3f + 10f * blink) * u
+        drawOval(Color(0xFFFFF8F1), Offset(cx - 39f*u, eyeY - eyeHeight/2f), Size(23f*u, eyeHeight))
+        drawOval(Color(0xFFFFF8F1), Offset(cx + 16f*u, eyeY - eyeHeight/2f), Size(23f*u, eyeHeight))
+        if (blink > 0.35f) {
+            drawCircle(Color(0xFF68483D), 5.4f*u, Offset(cx - 27f*u, eyeY))
+            drawCircle(Color(0xFF68483D), 5.4f*u, Offset(cx + 28f*u, eyeY))
+            drawCircle(Color.White, 1.8f*u, Offset(cx - 28f*u, eyeY - 2f*u))
+            drawCircle(Color.White, 1.8f*u, Offset(cx + 27f*u, eyeY - 2f*u))
+        }
+
+        // Nose, cheeks and mouth animation synced to TTS state.
+        drawLine(Color(0xFFB97968).copy(alpha = 0.8f), Offset(cx, hy + 1f*u), Offset(cx - 3f*u, hy + 19f*u), 2f*u, StrokeCap.Round)
+        drawArc(Color(0xFFB97968).copy(alpha = 0.65f), 5f, 170f, false,
+            Offset(cx - 8f*u, hy + 13f*u), Size(16f*u, 9f*u), style = Stroke(1.5f*u))
+        drawOval(Color(0xFFE98F91).copy(alpha = 0.17f), Offset(cx - 48f*u, hy + 20f*u), Size(22f*u, 10f*u))
+        drawOval(Color(0xFFE98F91).copy(alpha = 0.17f), Offset(cx + 26f*u, hy + 20f*u), Size(22f*u, 10f*u))
+        if (isSpeaking) {
+            val mouthH = (5f + talk * 14f) * u
+            drawRoundRect(Color(0xFF713D48), Offset(cx - 11f*u, hy + 34f*u - mouthH/2f), Size(22f*u, mouthH), CornerRadius(8f*u))
+            if (mouthH > 13f*u) drawRoundRect(Color(0xFFFFE8E1), Offset(cx - 6f*u, hy + 34f*u - mouthH/2f), Size(12f*u, 3f*u), CornerRadius(2f*u))
+        } else {
+            drawArc(Color(0xFF914E55), 12f, 156f, false,
+                Offset(cx - 13f*u, hy + 27f*u), Size(26f*u, 15f*u), style = Stroke(2.5f*u, cap = StrokeCap.Round))
         }
     }
 }
