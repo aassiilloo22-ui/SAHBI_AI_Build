@@ -40,8 +40,8 @@ function showAvatar(g){avatar=g.scene;avatar.position.set(0,0,0);scene.add(avata
 new GLTFLoader().load('./assiliano.glb',showAvatar,undefined,e=>{document.querySelector('#loading').innerHTML='تعذّر تحميل موديل 3D<small>أعد فتح التطبيق وتثبّت من الملفات</small>';console.error(e);});
 function animate(t){requestAnimationFrame(animate);const s=t*.001;if(avatar){avatar.position.y=Math.sin(s*1.2)*.012;if(mouth)mouth.scale.y=speaking?(1+Math.abs(Math.sin(s*17))*.8):1;}controls.update();renderer.render(scene,camera);}requestAnimationFrame(animate);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));});
-canvas.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY};});
-canvas.addEventListener('pointerup',e=>{if(!pointerStart)return;const d=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);pointerStart=null;if(d<9){controls.autoRotate=false;if(window.Sahbi&&Sahbi.startListening)Sahbi.startListening();}});
+canvas.addEventListener('pointerdown',e=>{pointerStart={x:e.clientX,y:e.clientY,time:Date.now()};});
+canvas.addEventListener('pointerup',e=>{if(!pointerStart)return;const d=Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y);const held=Date.now()-pointerStart.time;pointerStart=null;if(d<9&&held>700){if(window.Sahbi&&Sahbi.openSettings)Sahbi.openSettings();return;}if(d<9){controls.autoRotate=false;if(window.Sahbi&&Sahbi.startListening)Sahbi.startListening();}});
 window.setAssistantText=t=>{document.querySelector('#reply').textContent=t||'';};
 window.setUserText=t=>{document.querySelector('#reply').textContent='سمعتك: '+(t||'');};
 window.setStatus=t=>{document.querySelector('#status').textContent=t||'';};
