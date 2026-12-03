@@ -3,6 +3,7 @@ package com.sahbiai.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -352,49 +353,75 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (ttsReady) {
-            textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "assiliano_reply")
+        val engine = textToSpeech
+        if (!ttsReady || engine == null || message.isBlank()) {
+            statusText = "الصوت مازال موش جاهز. تثبّت من محرّك تحويل النص إلى كلام."
+            return
+        }
+        // Force audible speech output instead of relying on a possibly muted notification stream.
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+        }
+        val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, params, "assiliano_reply")
+        if (result == TextToSpeech.ERROR) {
+            statusText = "محرك الصوت رفض تشغيل الكلام. افتح إعدادات الصوت وجرّب محرّك آخر."
+        }
+    }
+
+    private fun requestArabicVoiceData() {
+        statusText = "الصوت العربي ناقص. باش نفتح إعدادات تثبيت بيانات الصوت."
+        try {
+            startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            } catch (_: Exception) {
+                statusText = "فعّل محرّك تحويل النص إلى كلام من إعدادات الهاتف."
+            }
         }
     }
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
             ttsReady = false
-            statusText = "خدمة الصوت ما خدمتش. تثبّت من إعدادات تحويل النص إلى كلام."
+            statusText = "تعذّر تشغيل محرّك النطق. فعّل محرّك تحويل النص إلى كلام في إعدادات Huawei."
             return
         }
 
-        val arabicVoices = textToSpeech?.voices.orEmpty()
-            .filter { it.locale.language.equals("ar", true) }
-        val femaleMarkers = listOf("female", "woman", "fem", "feminine")
-        val arabicFemale = arabicVoices.firstOrNull { voice ->
-            femaleMarkers.any { marker -> voice.name.contains(marker, ignoreCase = true) }
+        val engine = textToSpeech ?: run {
+            statusText = "محرّك الصوت غير متاح."
+            return
         }
-        val arabicVoice = arabicFemale ?: arabicVoices.firstOrNull()
+        engine.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
 
-        if (arabicVoice != null) {
-            textToSpeech?.voice = arabicVoice
-            textToSpeech?.setLanguage(arabicVoice.locale)
-            statusText = if (femaleMarkers.any {
-                    arabicVoice.name.contains(it, ignoreCase = true)
-                }) {
-                ""
-            } else {
-                "الصوت العربي موجود؛ الصوت النسائي يتوقف على الأصوات المثبتة في الهاتف."
+        // Prefer a supported Arabic locale; never mark TTS ready if the engine rejected it.
+        var languageResult = engine.setLanguage(Locale("ar"))
+        if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+            val arabicVoice = engine.voices.orEmpty().firstOrNull {
+                it.locale.language.equals("ar", ignoreCase = true)
             }
-        } else {
-            textToSpeech?.language = Locale("ar")
-            statusText = "ما لقيتش صوت عربي مثبت في الهاتف."
+            if (arabicVoice != null) {
+                engine.voice = arabicVoice
+                languageResult = engine.setLanguage(arabicVoice.locale)
+            }
         }
 
-        textToSpeech?.setSpeechRate(0.94f)
-        textToSpeech?.setPitch(1.04f)
-        ttsReady = true
-        if (apiKeyDraft.isBlank()) {
-            speak("عسلامة، أنا Assiliano. المس الشاشة باش تربط Gemini.")
-        } else {
-            speak("عسلامة، أنا Assiliano. المس الشاشة واحكي معايا.")
+        if (languageResult < TextToSpeech.LANG_AVAILABLE) {
+            ttsReady = false
+            requestArabicVoiceData()
+            return
         }
+
+        engine.setSpeechRate(0.94f)
+        engine.setPitch(1.04f)
+        ttsReady = true
+        statusText = ""
+        speak("عسلامة، أنا Assiliano. المس الشاشة واحكي معايا.")
     }
 
     override fun onDestroy() {
