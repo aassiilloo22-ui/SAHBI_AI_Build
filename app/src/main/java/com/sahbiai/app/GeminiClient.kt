@@ -61,12 +61,18 @@ internal object GeminiClient {
             val response = JSONObject(responseText)
 
             if (code !in 200..299) {
-                val detail = response.optJSONObject("error")?.optString("message").orEmpty()
+                val apiError = response.optJSONObject("error")
+                val detail = apiError?.optString("message").orEmpty()
+                val apiStatus = apiError?.optString("status").orEmpty()
                 throw IllegalStateException(
                     when (code) {
-                        400, 401, 403 -> "مفتاح Gemini موش صحيح أو ما عندوش صلاحية. تثبّت من المفتاح."
+                        400 -> "طلب Gemini غير مقبول. تثبّت من إعدادات المفتاح. $detail"
+                        401 -> "مفتاح Gemini غير صالح أو منتهي. اعمل مفتاح جديد من Google AI Studio."
+                        403 -> "Google رفض صلاحية المفتاح أو استعمال Gemini API. $detail"
+                        404 -> "موديل Gemini المطلوب غير متاح لهذا المفتاح. $detail"
                         429 -> "وصلنا لحدّ الاستعمال المجاني توّا. استنّى شوية وعاود جرّب."
-                        else -> if (detail.isNotBlank()) "صار مشكل من Gemini: $detail" else "تعذّر الاتصال بـ Gemini ($code)."
+                        else -> if (detail.isNotBlank()) "خطأ Gemini ($code / $apiStatus): $detail"
+                            else "تعذّر الاتصال بـ Gemini ($code)."
                     }
                 )
             }
