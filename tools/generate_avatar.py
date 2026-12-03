@@ -95,7 +95,7 @@ base=trimesh.creation.cylinder(radius=.48,height=.035,sections=48);base.apply_tr
 groups=defaultdict(list)
 for name,mesh in list(scene.geometry.items()):
     color=tuple(int(v) for v in mesh.visual.material.baseColorFactor)
-    group="top_parts" if name in ("top_body","top_left","top_right") else "material_"+str(color)
+    group="top_parts" if name in ("top_body","top_left","top_right") else ("lips" if name in ("upper_lip","lower_lip") else "material_"+str(color))
     groups[group].append(mesh)
 compact=trimesh.Scene()
 for name,meshes in groups.items():
