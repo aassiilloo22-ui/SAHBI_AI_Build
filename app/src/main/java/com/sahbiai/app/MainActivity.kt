@@ -1,6 +1,9 @@
 package com.sahbiai.app
 
 import android.Manifest
+import android.app.AlertDialog
+import android.text.InputType
+import android.widget.EditText
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -275,6 +278,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 } else {
                     requestMicPermission?.invoke()
                 }
+            }
+        }
+
+        @JavascriptInterface fun openSettings() {
+            runOnUiThread {
+                val keyInput = EditText(this@MainActivity).apply {
+                    hint = "Gemini API key"
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    setText(memory.getString("gemini_api_key", "").orEmpty())
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("إعداد Assiliano")
+                    .setMessage("حط مفتاح Gemini باش Assiliano تنجم تجاوبك.")
+                    .setView(keyInput)
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حفظ") { _, _ ->
+                        val key = keyInput.text.toString().trim()
+                        if (key.isNotBlank()) {
+                            memory.edit().putString("gemini_api_key", key).apply()
+                            statusText = "تحفظ المفتاح. Assiliano حاضرة!"
+                            updateAvatarStatus(statusText)
+                        }
+                    }
+                    .show()
             }
         }
     }
