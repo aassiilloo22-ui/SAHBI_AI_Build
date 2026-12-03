@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
     private var avatarWebView: WebView? = null
+    private var requestMicPermission: (() -> Unit)? = null
 
     private var heardText by mutableStateOf("اضغط على الميكرو واحكي معايا.")
     private var answerText by mutableStateOf("عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.")
@@ -122,6 +123,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         setContent {
             SahbiAITheme {
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) startListening()
+                    else { statusText = "لازم تسمح باستعمال الميكروفون."; updateAvatarStatus(statusText) }
+                }
+                requestMicPermission = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { context ->
@@ -265,17 +273,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     this@MainActivity.startListening()
                 } else {
-                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4102)
+                    requestMicPermission?.invoke()
                 }
             }
         }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 4102 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
-        else if (requestCode == 4102) { statusText = "لازم تسمح باستعمال الميكروفون."; updateAvatarStatus(statusText) }
-    }
 
     private fun speak(message: String) {
         if (ttsReady) {
