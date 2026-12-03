@@ -6,6 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
+import android.speech.tts.UtteranceProgressListener
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -50,6 +55,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.sahbiai.app.ui.theme.SahbiAITheme
 import java.text.SimpleDateFormat
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var avatarWebView: WebView? = null
 
     private var heardText by mutableStateOf("اضغط على الميكرو واحكي معايا.")
     private var answerText by mutableStateOf("عسلامة! أنا صاحبي، مساعدك الذكي بالتونسي.")
@@ -93,17 +100,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { listening = true; statusText = "نسمع فيك..." }
-                override fun onBeginningOfSpeech() { statusText = "تفضّل، كمّل كلامك" }
+                override fun onReadyForSpeech(params: Bundle?) { listening = true; statusText = "نسمع فيك..."; updateAvatarStatus(statusText) }
+                override fun onBeginningOfSpeech() { statusText = "تفضّل، كمّل كلامك"; updateAvatarStatus(statusText) }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { listening = false; statusText = "نحلّل في كلامك..." }
-                override fun onError(error: Int) { listening = false; statusText = "ما سمعتكش مليح. عاود جرّب." }
+                override fun onEndOfSpeech() { listening = false; statusText = "نحلّل في كلامك..."; updateAvatarStatus(statusText) }
+                override fun onError(error: Int) { listening = false; statusText = "ما سمعتكش مليح. عاود جرّب."; updateAvatarStatus(statusText) }
                 override fun onResults(results: Bundle?) {
                     listening = false
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (spoken.isNotBlank()) {
                         heardText = spoken
+                        avatarWebView?.evaluateJavascript("window.setUserText(${org.json.JSONObject.quote(spoken)})", null)
                         askGemini(spoken)
                     } else statusText = "ما وصلنيش كلام واضح. عاود جرّب."
                 }
@@ -114,38 +122,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         setContent {
             SahbiAITheme {
-                val permissionLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { granted ->
-                    if (granted) startListening()
-                    else statusText = "لازم تسمح باستعمال الميكروفون."
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFFF7E8DC),
-                                    Color(0xFFE8D6D0),
-                                    Color(0xFFD9E6E3),
-                                    Color(0xFFF4EDE4)
-                                )
-                            )
-                        )
-                        .clickable {
-                            if (listening || sending) return@clickable
-                            if (ContextCompat.checkSelfPermission(
-                                    this@MainActivity,
-                                    Manifest.permission.RECORD_AUDIO
-                                ) == PackageManager.PERMISSION_GRANTED
-                            ) {
-                                startListening()
-                            } else {
-                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            setBackgroundColor(android.graphics.Color.rgb(23, 13, 44))
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = true
+                            settings.allowContentAccess = true
+                            settings.allowFileAccessFromFileURLs = true
+                            settings.allowUniversalAccessFromFileURLs = true
+                            settings.mediaPlaybackRequiresUserGesture = true
+                            webChromeClient = WebChromeClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView, url: String) {
+                                    avatarWebView = view
+                                    view.evaluateJavascript("window.setAssistantText(${org.json.JSONObject.quote(answerText)})", null)
+                                    view.evaluateJavascript("window.setStatus(${org.json.JSONObject.quote(statusText)})", null)
+                                }
                             }
+                            addJavascriptInterface(AvatarBridge(), "Sahbi")
+                            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                            avatarWebView = this
+                            loadUrl("file:///android_asset/assiliano.html")
                         }
+                    },
+                    update = { avatarWebView = it }
                 )
             }
         }
@@ -205,7 +208,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val apiKey = memory.getString("gemini_api_key", "").orEmpty()
         if (apiKey.isBlank()) {
             answerText = "يلزمني مفتاح Gemini باش نجاوبك. افتح إعدادات التطبيق وأضف المفتاح أول مرة."
+            avatarWebView?.evaluateJavascript("window.setAssistantText(${org.json.JSONObject.quote(answerText)})", null)
             statusText = "يلزم إعداد مفتاح Gemini"
+            updateAvatarStatus(statusText)
             speak(answerText)
             return
         }
@@ -218,16 +223,20 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val reply = GeminiClient.generate(apiKey, previous, message)
                 runOnUiThread {
                     answerText = reply
+                    avatarWebView?.evaluateJavascript("window.setAssistantText(${org.json.JSONObject.quote(reply)})", null)
                     saveExchange(message, reply)
                     sending = false
                     statusText = "موجود معاك"
+                    updateAvatarStatus(statusText)
                     speak(reply)
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     answerText = error.message ?: "صار مشكل في الاتصال. عاود جرّب."
+                    avatarWebView?.evaluateJavascript("window.setAssistantText(${org.json.JSONObject.quote(answerText)})", null)
                     sending = false
                     statusText = "ما نجّمش نتصل بـ Gemini"
+                    updateAvatarStatus(statusText)
                 }
             }
         }.start()
@@ -246,8 +255,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         catch (_: Exception) { listening = false; statusText = "تعذّر تشغيل الميكروفون." }
     }
 
+    private fun updateAvatarStatus(value: String) {
+        avatarWebView?.evaluateJavascript("window.setStatus(${org.json.JSONObject.quote(value)})", null)
+    }
+
+    private inner class AvatarBridge {
+        @JavascriptInterface fun startListening() {
+            runOnUiThread {
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    this@MainActivity.startListening()
+                } else {
+                    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4102)
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4102 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
+        else if (requestCode == 4102) { statusText = "لازم تسمح باستعمال الميكروفون."; updateAvatarStatus(statusText) }
+    }
+
     private fun speak(message: String) {
-        if (ttsReady) textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "sahbi_reply")
+        if (ttsReady) {
+            avatarWebView?.evaluateJavascript("window.setSpeaking(true)", null)
+            textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) { runOnUiThread { avatarWebView?.evaluateJavascript("window.setSpeaking(false)", null) } }
+                override fun onError(utteranceId: String?) { runOnUiThread { avatarWebView?.evaluateJavascript("window.setSpeaking(false)", null) } }
+            })
+            textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "sahbi_reply")
+        }
     }
 
     override fun onInit(status: Int) {
@@ -289,6 +328,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        avatarWebView?.apply { stopLoading(); removeJavascriptInterface("Sahbi"); destroy() }
+        avatarWebView = null
         speechRecognizer?.destroy()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
