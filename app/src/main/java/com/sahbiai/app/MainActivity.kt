@@ -204,8 +204,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun askGemini(message: String) {
         val apiKey = memory.getString("gemini_api_key", "").orEmpty()
         if (apiKey.isBlank()) {
-            answerText = "باش نربطك بـ Gemini، حطّ مفتاحك المجاني في الخانة اللي فوق."
-            statusText = "يلزم مفتاح Gemini مجاني"
+            answerText = "يلزمني مفتاح Gemini باش نجاوبك. افتح إعدادات التطبيق وأضف المفتاح أول مرة."
+            statusText = "يلزم إعداد مفتاح Gemini"
+            speak(answerText)
             return
         }
         if (sending) return
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         textToSpeech?.setSpeechRate(0.94f)
         textToSpeech?.setPitch(1.04f)
         ttsReady = true
+        speak("عسلامة، أنا Assiliano. كي تحب تحكي معايا، المس الشاشة واحكي.")
     }
 
     override fun onDestroy() {
