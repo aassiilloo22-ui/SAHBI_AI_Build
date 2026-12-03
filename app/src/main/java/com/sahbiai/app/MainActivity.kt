@@ -15,6 +15,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -109,104 +114,39 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         setContent {
             SahbiAITheme {
-                val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    if (granted) startListening() else statusText = "لازم تسمح باستعمال الميكروفون."
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) startListening()
+                    else statusText = "لازم تسمح باستعمال الميكروفون."
                 }
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("Sahbi AI", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Assiliano • صاحبي", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                        Text("مساعدك الذكي باللهجة التونسية")
-                        Spacer(Modifier.height(12.dp))
 
-                        OutlinedTextField(
-                            value = apiKeyDraft,
-                            onValueChange = { apiKeyDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("مفتاح Gemini المجاني") },
-                            placeholder = { Text("الصق المفتاح هنا") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFFF7E8DC),
+                                    Color(0xFFE8D6D0),
+                                    Color(0xFFD9E6E3),
+                                    Color(0xFFF4EDE4)
+                                )
+                            )
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { saveApiKey() }, enabled = apiKeyDraft.isNotBlank()) { Text("حفظ المفتاح") }
-                            OutlinedButton(onClick = {
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey"))) }
-                                catch (_: Exception) { statusText = "ما نجمتش نفتح صفحة Google." }
-                            }) { Text("مفتاح مجاني") }
-                        }
-                        Text("المفتاح يتحفظ في الهاتف وما يلزمكش تبعثهولي.", style = MaterialTheme.typography.bodySmall)
-
-                        Spacer(Modifier.height(12.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(statusText, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxWidth().height(230.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(chatHistory) { entry ->
-                                        Column {
-                                            Text("إنت قلت:", fontWeight = FontWeight.Bold)
-                                            Text(entry.user)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text("صاحبي يجاوبك:", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(entry.assistant)
-                                        }
-                                    }
-                                }
+                        .clickable {
+                            if (listening || sending) return@clickable
+                            if (ContextCompat.checkSelfPermission(
+                                    this@MainActivity,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                startListening()
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }
-
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = draftText,
-                            onValueChange = { draftText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("اكتبلي شنوة تحب تقول...") },
-                            maxLines = 3
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = { sendTextMessage() },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = draftText.isNotBlank() && !sending
-                        ) { Text(if (sending) "نخمّم..." else "ابعث رسالة") }
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                                    startListening()
-                                else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                            enabled = !listening && !sending
-                        ) { Text(if (listening) "نسمع فيك..." else "🎙 احكي مع صاحبي") }
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { speak(answerText) }) { Text("🔊 عاود الجواب") }
-                            OutlinedButton(onClick = {
-                                heardText = "اضغط على الميكرو واحكي معايا."
-                                answerText = "عسلامة! أنا صاحبي."
-                                draftText = ""
-                                chatHistory.clear()
-                                memory.edit().remove("last_user_message").remove("last_assistant_reply").remove("chat_history").apply()
-                                statusText = "تمسحت المحادثة"
-                            }) { Text("مسح المحادثة") }
-                        }
-                    }
-                }
+                )
             }
         }
     }
