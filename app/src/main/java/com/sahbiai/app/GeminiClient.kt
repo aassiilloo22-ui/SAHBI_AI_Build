@@ -12,13 +12,6 @@ import java.net.URLEncoder
  */
 internal object GeminiClient {
     private const val MODEL = "gemini-2.5-flash-lite"
-    private const val SYSTEM_PROMPT = """
-أنت صاحبي، مساعد تونسي ودود وذكي. أجب دائماً باللهجة التونسية الطبيعية وبالحروف العربية فقط.
-لا تكتب بالفرنسية ولا بالعربية الفصحى ولا بالتونسي المكتوب بالحروف اللاتينية.
-افهم التونسي والعربية والفرنسية والـ Arabizi، لكن أجب بالتونسي وبالحروف العربية.
-لا تكرر الجمل أو الكلمات. أعط إجابات واضحة ومفيدة ومختصرة، واطلب التوضيح إذا لم تفهم.
-إذا طلب المستخدم لغة أخرى صراحة، استعمل اللغة التي طلبها في ذلك الرد فقط.
-"""
 
     fun generate(
         apiKey: String,
@@ -34,7 +27,7 @@ internal object GeminiClient {
 
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts",
-                JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT.trimIndent()))
+                JSONArray().put(JSONObject().put("text", AssilianoPersonality.systemPrompt))
             ))
             .put("contents", contents)
             .put("generationConfig", JSONObject()
