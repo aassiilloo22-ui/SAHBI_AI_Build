@@ -37,7 +37,7 @@ function mesh(parent,geo,mat,pos,scale){const o=new THREE.Mesh(geo,mat);o.positi
 function sphere(parent,mat,pos,scale){return mesh(parent,new THREE.SphereGeometry(1,24,18),mat,pos,scale);}
 function limb(parent,mat,a,b,r1,r2){const v1=new THREE.Vector3(...a),v2=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(v2,v1);const o=mesh(parent,new THREE.CylinderGeometry(r2,r1,d.length(),18),mat,[...(v1.add(v2).multiplyScalar(.5).toArray())]);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return o;}
 function buildFallback(){
- const root=new THREE.Group();scene.add(root);avatar=root;
+ const root=new THREE.Group();root.scale.setScalar(.55);scene.add(root);avatar=root;
  const body=new THREE.Group();root.add(body);
  sphere(body,top,[0,2.25,0],[.43,.56,.25]);sphere(body,top,[0,1.92,0],[.31,.3,.22]);
  const neck=sphere(body,skin,[0,2.83,0],[.13,.2,.13]);
