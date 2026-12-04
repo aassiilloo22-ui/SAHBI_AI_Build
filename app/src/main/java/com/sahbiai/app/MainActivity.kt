@@ -271,6 +271,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private inner class AvatarBridge {
+        @JavascriptInterface fun sendText(text: String) {
+            runOnUiThread {
+                val message = text.trim()
+                if (message.isNotEmpty() && !sending) {
+                    heardText = message
+                    askGemini(message)
+                }
+            }
+        }
+
         @JavascriptInterface fun startListening() {
             runOnUiThread {
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
